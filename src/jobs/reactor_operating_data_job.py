@@ -35,10 +35,17 @@ def get_reactor_operating_data() -> list[PowerPlantData]:
     }
 
     session = Session()
-    page = session.get(DATA_URL, headers=headers)
+    page = session.get(DATA_URL, headers=headers, timeout=(10, 30))
+    print(
+        f"Reactor source response: status={page.status_code}, "
+        f"content_type={page.headers.get('Content-Type', 'unknown')}, bytes={len(page.content)}"
+    )
+    page.raise_for_status()
+
     soup = BeautifulSoup(page.content, "html.parser")
     script_tags_with_json = soup.find_all("script", {"type": "application/json"})
     json_contents = [tag.get_text() for tag in script_tags_with_json]
+    print(f"Reactor source: found {len(json_contents)} application/json script(s)")
 
     power_plant_data_list: list[PowerPlantData] = []
     for json_content in json_contents:
@@ -51,11 +58,30 @@ def get_reactor_operating_data() -> list[PowerPlantData]:
         else:
             power_plant_data_list.append(PowerPlantData.from_dict(parsed_json))
 
+    block_count = sum(
+        len(power_plant_data.blockProductionDataList)
+        for power_plant_data in power_plant_data_list
+    )
+    if block_count == 0:
+        raise RuntimeError(
+            "Reactor source response contained no production blocks "
+            f"(parsed {len(power_plant_data_list)} plant record(s))"
+        )
+
+    source_timestamps = sorted({data.timestamp for data in power_plant_data_list})
+    print(
+        f"Reactor source parsed {len(power_plant_data_list)} plant record(s), "
+        f"{block_count} production block(s); timestamp(s): {', '.join(source_timestamps)}"
+    )
+
     return power_plant_data_list
 
 
 def reactor_operating_data_job():
-    print("Fetching reactor operating data 🕒")
+    print(
+        "Fetching reactor operating data 🕒 "
+        f"(pid={os.getpid()}, thread={threading.current_thread().name})"
+    )
     try:
         power_plant_data_list = get_reactor_operating_data()
 
@@ -64,6 +90,7 @@ def reactor_operating_data_job():
         print(f"Error: {e}")
         return
 
+    source_timestamps = sorted({data.timestamp for data in power_plant_data_list})
     points: list[Point] = []
 
     datetime_of_last = get_datetime_of_extreme(
@@ -108,7 +135,11 @@ def reactor_operating_data_job():
 
     # Write the points to InfluxDB
     if len(points) == 0:
-        print("No new data to write to InfluxDB 🔵")
+        print(
+            f"No new data to write to InfluxDB 🔵 "
+            f"(0 newer blocks; source timestamp(s): {', '.join(source_timestamps)}; "
+            f"latest InfluxDB timestamp: {datetime_of_last})"
+        )
         return
     print(f"Writing {len(points)} new datapoints to InfluxDB 🟢")
     write_to_influx(points, REACTOR_OPERATING_DATA_BUCKET)
@@ -133,11 +164,13 @@ else:
     REFRESH_INTERVAL_FETCH_DATA = 3 * 60  # Every 3 minutes
     threading.Thread(
         target=lambda: every(REFRESH_INTERVAL_FETCH_DATA, reactor_operating_data_job),
+        name="reactor-data-fetch",
         daemon=True,
     ).start()
 
     REFRESH_INTERVAL_EXPORT_DATA = 1 * 60 * 60  # Every 1 hour
     threading.Thread(
         target=lambda: every(REFRESH_INTERVAL_EXPORT_DATA, export_all_data_job),
+        name="reactor-data-export",
         daemon=True,
     ).start()
