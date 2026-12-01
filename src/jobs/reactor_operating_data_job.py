@@ -40,6 +40,42 @@ def get_reactor_operating_data() -> list[PowerPlantData]:
         f"Reactor source response: status={page.status_code}, "
         f"content_type={page.headers.get('Content-Type', 'unknown')}, bytes={len(page.content)}"
     )
+    if not page.ok:
+        request_header_names = (
+            "User-Agent",
+            "Accept",
+            "Accept-Language",
+            "Accept-Encoding",
+            "Connection",
+            "Upgrade-Insecure-Requests",
+        )
+        request_header_summary = ", ".join(
+            f"{name}={page.request.headers.get(name, '<not set>')!r}"
+            for name in request_header_names
+        )
+        response_header_names = (
+            "Server",
+            "CF-Ray",
+            "CF-Mitigated",
+            "Retry-After",
+            "Date",
+            "Content-Type",
+        )
+        response_header_summary = ", ".join(
+            f"{name}={page.headers.get(name, '<not present>')!r}"
+            for name in response_header_names
+        )
+
+        error_soup = BeautifulSoup(page.content, "html.parser")
+        title = error_soup.title.get_text(" ", strip=True) if error_soup.title else "<no title>"
+        for element in error_soup(["script", "style"]):
+            element.decompose()
+        body_excerpt = " ".join(error_soup.get_text(" ", strip=True).split())[:500]
+
+        print(f"Reactor source request headers: {request_header_summary}")
+        print(f"Reactor source error response headers: {response_header_summary}")
+        print(f"Reactor source error page title: {title!r}")
+        print(f"Reactor source error page text (first 500 chars): {body_excerpt!r}")
     page.raise_for_status()
 
     soup = BeautifulSoup(page.content, "html.parser")
