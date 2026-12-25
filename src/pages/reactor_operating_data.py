@@ -47,31 +47,111 @@ async def reactor_operating_data():
 
         return start, stop
 
-    # Fetch UMM once per page load (not on each date-range change)
-    start_interval_utc = get_datetime_of_extreme(
-        REACTOR_OPERATING_DATA_BUCKET,
-        REACTOR_OPERATING_DATA_MEASUREMENT,
-        "first",
-    )
-    stop_interval_utc = get_datetime_of_extreme(
-        REACTOR_OPERATING_DATA_BUCKET,
-        REACTOR_OPERATING_DATA_MEASUREMENT,
-        "last",
-    )
+    reactors = Reactor.load_many_from_file("data/reactor_operating_data/reactors.yaml")
 
-    umm_events = []
-    umm_error: str | None = None
-    try:
-        umm_events, umm_url = await asyncio.to_thread(
-            fetch_umm_events,
-            event_stop_utc=datetime.now(timezone.utc),
-            limit=10000,
+    umm_columns = [
+        {"name": "block", "label": "Block", "field": "block", "align": "left"},
+        {"name": "suffix", "label": "Block suffix", "field": "suffix", "align": "left"},
+        {"name": "start", "label": "Start", "field": "start", "align": "left"},
+        {"name": "stop", "label": "Stop", "field": "stop", "align": "left"},
+        {"name": "available_mw", "label": "Available (MW)", "field": "available_mw", "align": "right"},
+        {"name": "unavailable_mw", "label": "Unavailable (MW)", "field": "unavailable_mw", "align": "right"},
+        {"name": "umm", "label": "", "field": "umm", "align": "left"},
+    ]
+
+    def show_loading_placeholders():
+        with ui.column().classes("w-full") as placeholders:
+            with ui.row().classes("items-center"):
+                ui.icon("edit_calendar", size="md", color="primary").classes(
+                    "cursor-pointer ml-2 bg-slate-800 hover:bg-slate-700 rounded-full h-12 w-12"
+                )
+                with ui.row().classes("items-center text-lg font-mono"):
+                    ui.label("Showing data from")
+                    ui.element("div").classes("h-5 w-24 rounded bg-slate-700 animate-pulse")
+                    ui.label("to")
+                    ui.element("div").classes("h-5 w-24 rounded bg-slate-700 animate-pulse")
+
+            ui.separator().classes("mb-2")
+            with ui.row():
+                for reactor in reactors:
+                    with ui.card():
+                        with ui.row().classes("w-full items-baseline"):
+                            ui.label(reactor.reactor_name).classes("text-lg font-bold font-mono")
+                            ui.label(reactor.reactor_type).classes("text-xs font-mono")
+                            ui.space()
+                            ui.element("div").classes("mr-2 h-12 w-12 rounded-full bg-slate-700 animate-pulse")
+                        ui.element("div").classes("h-40 w-96 rounded bg-slate-700 animate-pulse")
+
+            ui.separator().classes("my-4")
+            ui.label("UMM messages in selected period (excluding cancelled/dismissed)").classes(
+                "text-sm font-mono text-slate-200"
+            )
+            table = ui.table(
+                columns=umm_columns,
+                rows=[
+                    {"_id": str(row), **{column["field"]: "" for column in umm_columns}}
+                    for row in range(4)
+                ],
+                row_key="_id",
+            ).classes("w-fit")
+            table.props("flat")
+            skeleton_widths = {
+                "block": "w-28",
+                "suffix": "w-12",
+                "start": "w-32",
+                "stop": "w-32",
+                "available_mw": "w-16",
+                "unavailable_mw": "w-16",
+                "umm": "w-12",
+            }
+            for column, width in skeleton_widths.items():
+                table.add_slot(
+                    f"body-cell-{column}",
+                    f"""
+<q-td :props="props">
+  <div class="h-4 {width} rounded bg-slate-700 animate-pulse"></div>
+</q-td>
+""",
+                )
+        return placeholders
+
+    loading_placeholders = show_loading_placeholders()
+    await asyncio.sleep(0.05)
+
+    async def fetch_umm_events_for_page():
+        try:
+            events, url = await asyncio.to_thread(
+                fetch_umm_events,
+                event_stop_utc=datetime.now(timezone.utc),
+                limit=10000,
+            )
+            print(f"UMM RSS URL: {url}")
+            print(f"Fetched {len(events)} UMM events")
+            return events, None
+        except Exception as e:
+            error = str(e)
+            print(f"Error fetching UMM: {error}")
+            return [], error
+
+    def fetch_interval_bounds():
+        return (
+            get_datetime_of_extreme(
+                REACTOR_OPERATING_DATA_BUCKET,
+                REACTOR_OPERATING_DATA_MEASUREMENT,
+                "first",
+            ),
+            get_datetime_of_extreme(
+                REACTOR_OPERATING_DATA_BUCKET,
+                REACTOR_OPERATING_DATA_MEASUREMENT,
+                "last",
+            ),
         )
-        print(f"UMM RSS URL: {umm_url}")
-        print(f"Fetched {len(umm_events)} UMM events")
-    except Exception as e:
-        umm_error = str(e)
-        print(f"Error fetching UMM: {umm_error}")
+
+    bounds, (umm_events, umm_error) = await asyncio.gather(
+        asyncio.to_thread(fetch_interval_bounds),
+        fetch_umm_events_for_page(),
+    )
+    start_interval_utc, stop_interval_utc = bounds
 
     @ui.refreshable
     def plot_cards(start_local: datetime | None = None, stop_local: datetime | None = None):
@@ -99,7 +179,7 @@ async def reactor_operating_data():
             ui.label(f"UMM unavailable: {umm_error}").classes("text-xs text-red-400 font-mono")
 
         with ui.row():
-            for reactor in Reactor.load_many_from_file("data/reactor_operating_data/reactors.yaml"):
+            for reactor in reactors:
 
                 # Get data from InfluxDB
                 # Downsample for long intervals to avoid huge Plotly payloads (browser can crash/hang)
@@ -306,7 +386,6 @@ async def reactor_operating_data():
             )
 
             # Map unit label -> human readable name
-            reactors = Reactor.load_many_from_file("data/reactor_operating_data/reactors.yaml")
             name_by_label = {r.reactor_label: r.reactor_name for r in reactors}
 
             rows = []
@@ -331,20 +410,10 @@ async def reactor_operating_data():
 
             rows.sort(key=lambda r: (r["block"], r["start"]))
 
-            columns = [
-                {"name": "block", "label": "Block", "field": "block", "align": "left"},
-                {"name": "suffix", "label": "Block suffix", "field": "suffix", "align": "left"},
-                {"name": "start", "label": "Start", "field": "start", "align": "left"},
-                {"name": "stop", "label": "Stop", "field": "stop", "align": "left"},
-                {"name": "available_mw", "label": "Available (MW)", "field": "available_mw", "align": "right"},
-                {"name": "unavailable_mw", "label": "Unavailable (MW)", "field": "unavailable_mw", "align": "right"},
-                {"name": "umm", "label": "", "field": "umm", "align": "left"},
-            ]
-
             if len(rows) == 0:
                 ui.label("No UMMs in this period.").classes("text-xs font-mono text-slate-400")
             else:
-                table = ui.table(columns=columns, rows=rows, row_key="_id").classes("w-fit")
+                table = ui.table(columns=umm_columns, rows=rows, row_key="_id").classes("w-fit")
                 table.props("flat")
 
                 # Add a subtle per-row button which opens the UMM link in a new tab.
@@ -417,3 +486,4 @@ async def reactor_operating_data():
                     ui.button("Close", on_click=date_range_menu.close).props("flat")
 
     plot_cards()
+    loading_placeholders.delete()
