@@ -22,6 +22,7 @@ from models.reactor import (
 from models.reactor_operating_data import PowerPlantData
 
 from .every import every
+from .oskarshamn_3_job import oskarshamn_3_job
 
 
 def get_reactor_operating_data() -> list[PowerPlantData]:
@@ -199,6 +200,12 @@ else:
     threading.Thread(
         target=lambda: every(REFRESH_INTERVAL_FETCH_DATA, reactor_operating_data_job),
         name="reactor-data-fetch",
+        daemon=True,
+    ).start()
+
+    threading.Thread(
+        target=lambda: every(REFRESH_INTERVAL_FETCH_DATA, oskarshamn_3_job),
+        name="oskarshamn-3-data-fetch",
         daemon=True,
     ).start()
 
