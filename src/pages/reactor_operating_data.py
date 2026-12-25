@@ -61,25 +61,31 @@ async def reactor_operating_data():
 
     def show_loading_placeholders():
         with ui.column().classes("w-full") as placeholders:
+            # Match the empty date-picker row added after the initial fetch.
+            with ui.row():
+                pass
             with ui.row().classes("items-center"):
                 ui.icon("edit_calendar", size="md", color="primary").classes(
                     "cursor-pointer ml-2 bg-slate-800 hover:bg-slate-700 rounded-full h-12 w-12"
                 )
-                with ui.row().classes("items-center text-lg font-mono"):
-                    ui.label("Showing data from")
-                    ui.element("div").classes("h-5 w-24 rounded bg-slate-700 animate-pulse")
-                    ui.label("to")
-                    ui.element("div").classes("h-5 w-24 rounded bg-slate-700 animate-pulse")
+                with ui.row().classes("text-lg font-mono"):
+                    ui.markdown(
+                        """
+Showing data from <strong><span style="display:inline-block;width:108.375px;height:20.5px;position:relative;top:2px" class="rounded bg-slate-700 animate-pulse"></span></strong>
+to <strong><span style="display:inline-block;width:108.375px;height:20.5px;position:relative;top:2px" class="rounded bg-slate-700 animate-pulse"></span></strong>
+"""
+                    )
 
             ui.separator().classes("mb-2")
             with ui.row():
                 for reactor in reactors:
-                    with ui.card():
-                        with ui.row().classes("w-full items-baseline"):
-                            ui.label(reactor.reactor_name).classes("text-lg font-bold font-mono")
-                            ui.label(reactor.reactor_type).classes("text-xs font-mono")
+                    with ui.card().classes("h-60"):
+                        with ui.row().classes("w-full"):
+                            with ui.row().classes("items-baseline"):
+                                ui.label(reactor.reactor_name).classes("text-lg font-bold font-mono")
+                                ui.label(reactor.reactor_type).classes("text-xs font-mono")
                             ui.space()
-                            ui.element("div").classes("mr-2 h-12 w-12 rounded-full bg-slate-700 animate-pulse")
+                            ui.element("div").classes("mr-2 h-8 w-8 rounded-full bg-slate-700 animate-pulse")
                         ui.element("div").classes("h-40 w-96 rounded bg-slate-700 animate-pulse")
 
             ui.separator().classes("my-4")
@@ -96,20 +102,20 @@ async def reactor_operating_data():
             ).classes("w-fit")
             table.props("flat")
             skeleton_widths = {
-                "block": "w-28",
-                "suffix": "w-12",
-                "start": "w-32",
-                "stop": "w-32",
-                "available_mw": "w-16",
-                "unavailable_mw": "w-16",
-                "umm": "w-12",
+                "block": 60.289,
+                "suffix": 48,
+                "start": 101.234,
+                "stop": 101.234,
+                "available_mw": 64,
+                "unavailable_mw": 64,
+                "umm": 52.867,
             }
             for column, width in skeleton_widths.items():
                 table.add_slot(
                     f"body-cell-{column}",
                     f"""
 <q-td :props="props">
-  <div class="h-4 {width} rounded bg-slate-700 animate-pulse"></div>
+  <div style="width: {width}px; height: 16px" class="rounded bg-slate-700 animate-pulse"></div>
 </q-td>
 """,
                 )
@@ -214,7 +220,7 @@ async def reactor_operating_data():
                 )
 
                 if len(records) == 0:
-                    with ui.card():
+                    with ui.card().classes("h-60"):
                         with ui.row().classes("w-full"):
                             with ui.row().classes("items-baseline"):
                                 ui.label(reactor.reactor_name).classes("text-lg font-bold font-mono")
@@ -353,7 +359,7 @@ async def reactor_operating_data():
                     pass
 
                 fig.update_layout(margin=dict(l=0, r=0, t=0, b=0), showlegend=False)
-                with ui.card():
+                with ui.card().classes("h-60"):
                     with ui.row().classes("w-full"):
                         with ui.row().classes("items-baseline"):
                             ui.label(reactor.reactor_name).classes("text-lg font-bold font-mono")
