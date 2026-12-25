@@ -197,6 +197,7 @@ if os.getenv("NO_FETCH_REACTOR_DATA") == "1":
     print("Skipping reactor operating data fetch 🔴")
 else:
     REFRESH_INTERVAL_FETCH_DATA = 3 * 60  # Every 3 minutes
+    REFRESH_INTERVAL_OSKARSHAMN_3 = 60  # Every minute
     threading.Thread(
         target=lambda: every(REFRESH_INTERVAL_FETCH_DATA, reactor_operating_data_job),
         name="reactor-data-fetch",
@@ -204,7 +205,7 @@ else:
     ).start()
 
     threading.Thread(
-        target=lambda: every(REFRESH_INTERVAL_FETCH_DATA, oskarshamn_3_job),
+        target=lambda: every(REFRESH_INTERVAL_OSKARSHAMN_3, oskarshamn_3_job),
         name="oskarshamn-3-data-fetch",
         daemon=True,
     ).start()
