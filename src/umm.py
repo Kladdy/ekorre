@@ -33,6 +33,7 @@ _UNIT_NAME_PATTERNS: list[tuple[str, str]] = [
     ("F3", r"forsmark\s*block\s*3"),
     ("R3", r"ringhals\s*block\s*3"),
     ("R4", r"ringhals\s*block\s*4"),
+    ("O3", r"oskarshamn\s*(?:block\s*)?3"),
 ]
 
 
@@ -105,6 +106,8 @@ def _extract_events_from_message_api(message: dict) -> list[UmmEvent]:
         unit_suffix = None
         name = (generation_unit.get("name") or "").strip()
         if name in {"G31", "G32", "G41", "G42"}:
+            unit_suffix = name
+        elif unit_label == "O3" and name == "G3":
             unit_suffix = name
 
         for time_period in generation_unit.get("timePeriods") or []:
@@ -223,6 +226,9 @@ def _extract_event_from_description_html(description_html: str) -> Iterable[UmmE
         elif unit_name in ["G41", "G42"]:
             unit_suffix = unit_name
             unit_name = "Ringhals Block 4"
+        elif unit_name == "G3":
+            unit_suffix = unit_name
+            unit_name = "Oskarshamn 3"
 
         unit_label = _unit_label_from_unit_name(unit_name)
 
@@ -281,6 +287,7 @@ def build_umm_rss_url(*, event_stop_utc: datetime, limit: int = 10000) -> str:
         "?areas=10Y1001A1001A46L"
         "&companies=N02101"
         "&companies=N01256"
+        "&companies=N01488"
         "&fuelTypes=nuclear"
         "&status=active"
         f"&publicationStartDate={publication_start_encoded}"

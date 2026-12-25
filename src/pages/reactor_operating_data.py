@@ -223,8 +223,10 @@ async def reactor_operating_data():
                         # Orange for partial reductions, red for full outage (available == 0)
                         fill = "orange"
                         if ev.available_mw is not None and float(ev.available_mw) == 0.0:
-                            # Only apply this if there is no suffix (eg G31, G42, etc... which would mean that its only a partial outage)
-                            if ev.unit_suffix is None:
+                            is_block_outage = ev.unit_suffix is None or (
+                                ev.unit_label == "O3" and ev.unit_suffix == "G3"
+                            )
+                            if is_block_outage:
                                 fill = "red"
 
                         fig.add_vrect(
